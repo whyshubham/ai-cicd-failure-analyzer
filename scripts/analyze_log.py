@@ -4,27 +4,35 @@ import re
 import sys
 import urllib.request
 
+
 def extract_failure_lines(log_text: str) -> str:
     lines = log_text.splitlines()
     error_lines = [
-        line for line in lines
-        if re.search(r"[ERROR]|FAILURE|Exception|AssertionFailedError|BUILD FAILURE", line)
+        line
+        for line in lines
+        if re.search(
+            r"[ERROR]|FAILURE|Exception|AssertionFailedError|BUILD FAILURE",
+            line,
+        )
     ]
     snippet = "\n".join(error_lines[-30:]) if error_lines else "\n".join(lines[-40:])
     return snippet[:3500]
+
 
 def analyze_with_claude(snippet: str, api_key: str) -> str:
     payload = {
         "model": "claude-3-5-sonnet-latest",
         "max_tokens": 450,
-        "messages": [{
-            "role": "user",
-            "content": (
-                "Analyze this failed CI/CD build log. Return concise Markdown with:\n"
-                "1. **Root Cause**\n2. **Affected File/Step**\n3. **Suggested Fix**\n\n"
-                f"```\n{snippet}\n```"
-            )
-        }]
+        "messages": [
+            {
+                "role": "user",
+                "content": (
+                    "Analyze this failed CI/CD build log. Return concise Markdown with:\n"
+                    "1. **Root Cause**\n2. **Affected File/Step**\n3. **Suggested Fix**\n\n"
+                    f"```\n{snippet}\n```"
+                ),
+            }
+        ],
     }
     req = urllib.request.Request(
         "https://api.anthropic.com/v1/messages",
@@ -39,6 +47,7 @@ def analyze_with_claude(snippet: str, api_key: str) -> str:
     with urllib.request.urlopen(req, timeout=20) as resp:
         body = json.loads(resp.read().decode("utf-8"))
         return body["content"][0]["text"]
+
 
 def fallback_analysis(snippet: str) -> str:
     cause = "Maven build or unit test failure detected in CI logs."
@@ -59,20 +68,17 @@ def fallback_analysis(snippet: str) -> str:
         f"<details><summary>Extracted Log Snippet</summary>\n\n```text\n{snippet}\n```\n</details>"
     )
 
+
 def post_github_comment(markdown_body: str) -> None:
     token = os.getenv("GITHUB_TOKEN")
     repo = os.getenv("GITHUB_REPOSITORY")
-    pr_number = os.getenv("PR_NUMBER")
-    commit_sha = os.getenv("GITHUB_SHA")
-    if not token or not repo:
+    pr_number = os.getenv("PR_NUMBER", "").strip()
+
+    if not token or not repo or not pr_number:
         print(markdown_body)
         return
 
-    if pr_number:
-        url = f"https://api.github.com/repos/{repo}/issues/{pr_number}/comments"
-    else:
-        url = f"https://api.github.com/repos/{repo}/commits/{commit_sha}/comments"
-
+    url = f"https://api.github.com/repos/{repo}/issues/{pr_number}/comments"
     req = urllib.request.Request(
         url,
         data=json.dumps({"body": markdown_body}).encode("utf-8"),
@@ -84,23 +90,36 @@ def post_github_comment(markdown_body: str) -> None:
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=15) as resp:
-        print(f"Posted GitHub comment: HTTP {resp.status}")
+        print(f"Posted GitHub PR comment: HTTP {resp.status}")
+
 
 def main() -> None:
     log_path = sys.argv[1] if len(sys.argv) > 1 else "build.log"
-    log_text = open(log_path, "r", encoding="utf-8", errors="ignore").read() if os.path.exists(log_path) else "No build.log captured."
+    if os.path.exists(log_path):
+        with open(log_path, "r", encoding="utf-8", errors="ignore") as f:
+            log_text = f.read()
+    else:
+        log_text = "No build.log captured."
+
     snippet = extract_failure_lines(log_text)
     api_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
 
     if api_key:
         try:
-            report = "### AI-Assisted Build-Failure Analysis (Claude)\n\n" + analyze_with_claude(snippet, api_key)
+            report = (
+                "### AI-Assisted Build-Failure Analysis (Claude)\n\n"
+                + analyze_with_claude(snippet, api_key)
+            )
         except Exception as exc:
-            report = fallback_analysis(snippet) + f"\n\n*(Claude API fallback triggered: {exc})*"
+            report = (
+                fallback_analysis(snippet)
+                + f"\n\n*(Claude API fallback triggered: {exc})*"
+            )
     else:
         report = fallback_analysis(snippet)
 
     post_github_comment(report)
+
 
 if __name__ == "__main__":
     main()
