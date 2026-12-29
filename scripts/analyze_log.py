@@ -2,7 +2,17 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
+from typing import Optional
+
+
+GEMINI_MODELS = (
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3-flash-preview",
+)
 
 
 def extract_failure_lines(log_text: str) -> str:
@@ -19,7 +29,7 @@ def extract_failure_lines(log_text: str) -> str:
     return snippet[:3500]
 
 
-def analyze_with_gemini(snippet: str, api_key: str) -> str:
+def analyze_with_gemini(snippet: str, api_key: str) -> Optional[str]:
     payload = {
         "contents": [
             {
@@ -27,7 +37,7 @@ def analyze_with_gemini(snippet: str, api_key: str) -> str:
                     {
                         "text": (
                             "Analyze this failed CI/CD build log. Return concise Markdown with:\n"
-                            "1. **Root Cause**\n2. **Affected File/Step**\n3. **Suggested Fix**\n\n"
+                            "1. **Root Cause**\n2. **Exact Fix**\n3. **Verification**\n\n"
                             f"```\n{snippet}\n```"
                         )
                     }
@@ -35,18 +45,34 @@ def analyze_with_gemini(snippet: str, api_key: str) -> str:
             }
         ],
     }
-    req = urllib.request.Request(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "content-type": "application/json",
-            "x-goog-api-key": api_key,
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
-        return body["candidates"][0]["content"]["parts"][0]["text"]
+    data = json.dumps(payload).encode("utf-8")
+
+    for model in GEMINI_MODELS:
+        req = urllib.request.Request(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            data=data,
+            headers={
+                "content-type": "application/json",
+                "x-goog-api-key": api_key,
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            parts = body.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+            text = "".join(part.get("text", "") for part in parts).strip()
+            if text:
+                print(f"Gemini analysis succeeded using {model}")
+                return text
+            print(f"Model {model} returned no analysis text.")
+        except urllib.error.HTTPError as exc:
+            error_body = exc.read().decode("utf-8", errors="replace")
+            print(f"Model {model} failed: HTTP {exc.code} -> {error_body}")
+        except Exception as exc:
+            print(f"Model {model} failed: {exc}")
+
+    return None
 
 
 def fallback_analysis(snippet: str) -> str:
@@ -114,15 +140,16 @@ def main() -> None:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
 
     if api_key:
-        try:
+        gemini_report = analyze_with_gemini(snippet, api_key)
+        if gemini_report:
             report = (
                 "### AI-Assisted Build-Failure Analysis (Gemini)\n\n"
-                + analyze_with_gemini(snippet, api_key)
+                + gemini_report
             )
-        except Exception as exc:
+        else:
             report = (
                 fallback_analysis(snippet)
-                + f"\n\n*(Gemini API fallback triggered: {exc})*"
+                + "\n\n*(Gemini API fallback triggered: all configured models failed.)*"
             )
     else:
         report = (
