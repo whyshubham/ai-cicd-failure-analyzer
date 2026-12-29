@@ -19,40 +19,43 @@ def extract_failure_lines(log_text: str) -> str:
     return snippet[:3500]
 
 
-def analyze_with_claude(snippet: str, api_key: str) -> str:
+def analyze_with_gemini(snippet: str, api_key: str) -> str:
     payload = {
-        "model": "claude-3-5-sonnet-latest",
-        "max_tokens": 450,
-        "messages": [
+        "contents": [
             {
-                "role": "user",
-                "content": (
-                    "Analyze this failed CI/CD build log. Return concise Markdown with:\n"
-                    "1. **Root Cause**\n2. **Affected File/Step**\n3. **Suggested Fix**\n\n"
-                    f"```\n{snippet}\n```"
-                ),
+                "parts": [
+                    {
+                        "text": (
+                            "Analyze this failed CI/CD build log. Return concise Markdown with:\n"
+                            "1. **Root Cause**\n2. **Affected File/Step**\n3. **Suggested Fix**\n\n"
+                            f"```\n{snippet}\n```"
+                        )
+                    }
+                ]
             }
         ],
     }
     req = urllib.request.Request(
-        "https://api.anthropic.com/v1/messages",
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
         data=json.dumps(payload).encode("utf-8"),
         headers={
-            "x-api-key": api_key,
-            "anthropic-version": "2023-06-01",
             "content-type": "application/json",
+            "x-goog-api-key": api_key,
         },
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=20) as resp:
         body = json.loads(resp.read().decode("utf-8"))
-        return body["content"][0]["text"]
+        return body["candidates"][0]["content"]["parts"][0]["text"]
 
 
 def fallback_analysis(snippet: str) -> str:
     cause = "Maven build or unit test failure detected in CI logs."
     fix = "Inspect the failing test assertion or compiler error above and re-run `mvn -B test` locally."
-    if "Java 17 is not supported" in snippet or "Java 21 or newer" in snippet:
+    if "AssertionFailedError" in snippet or "expected:" in snippet or "but was:" in snippet:
+        cause = "A JUnit test assertion failed during the Maven build."
+        fix = "Use the assertion's expected/actual values and test name in the extracted log to correct the failing test or implementation."
+    elif "Java 17 is not supported" in snippet or "Java 21 or newer" in snippet:
         cause = "The SonarScanner runtime requires Java 21, but the CI agent is running Java 17."
         fix = "Use Sonar Maven Scanner 5.9.0.7382 or newer with JRE auto-provisioning enabled, or run the scan with JDK 21."
     elif "No plugin found for prefix 'sonar'" in snippet:
@@ -108,21 +111,24 @@ def main() -> None:
         log_text = "No build.log captured."
 
     snippet = extract_failure_lines(log_text)
-    api_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
 
     if api_key:
         try:
             report = (
-                "### AI-Assisted Build-Failure Analysis (Claude)\n\n"
-                + analyze_with_claude(snippet, api_key)
+                "### AI-Assisted Build-Failure Analysis (Gemini)\n\n"
+                + analyze_with_gemini(snippet, api_key)
             )
         except Exception as exc:
             report = (
                 fallback_analysis(snippet)
-                + f"\n\n*(Claude API fallback triggered: {exc})*"
+                + f"\n\n*(Gemini API fallback triggered: {exc})*"
             )
     else:
-        report = fallback_analysis(snippet)
+        report = (
+            fallback_analysis(snippet)
+            + "\n\n*(GEMINI_API_KEY is not set; Gemini was not called.)*"
+        )
 
     post_github_comment(report)
 

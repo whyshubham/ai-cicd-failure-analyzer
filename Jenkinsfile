@@ -46,7 +46,9 @@ pipeline {
 
     post {
         failure {
-            sh 'python3 scripts/analyze_log.py build.log'
+            withCredentials([string(credentialsId: 'gemini-api-key', variable: 'GEMINI_API_KEY')]) {
+                sh 'python3 scripts/analyze_log.py build.log'
+            }
         }
     }
 }
