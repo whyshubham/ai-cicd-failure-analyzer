@@ -52,7 +52,10 @@ def analyze_with_claude(snippet: str, api_key: str) -> str:
 def fallback_analysis(snippet: str) -> str:
     cause = "Maven build or unit test failure detected in CI logs."
     fix = "Inspect the failing test assertion or compiler error above and re-run `mvn -B test` locally."
-    if "No plugin found for prefix 'sonar'" in snippet:
+    if "Java 17 is not supported" in snippet or "Java 21 or newer" in snippet:
+        cause = "The SonarScanner runtime requires Java 21, but the CI agent is running Java 17."
+        fix = "Use Sonar Maven Scanner 5.9.0.7382 or newer with JRE auto-provisioning enabled, or run the scan with JDK 21."
+    elif "No plugin found for prefix 'sonar'" in snippet:
         cause = "Maven could not resolve the SonarQube plugin prefix in the SonarQube Scan stage."
         fix = "Declare `org.sonarsource.scanner.maven:sonar-maven-plugin` in `pom.xml` or invoke it by full coordinates in the Jenkinsfile."
     elif "AssertionFailedError" in snippet or "Tests run:" in snippet:
@@ -62,8 +65,8 @@ def fallback_analysis(snippet: str) -> str:
         cause = "Java compilation failed due to a syntax or type mismatch."
         fix = "Fix the compiler error reported in `[ERROR]` lines and verify with `mvn compile`."
     elif "QUALITY GATE STATUS: FAILED" in snippet:
-        cause = "SonarQube Quality Gate blocked the pipeline due to code quality or coverage thresholds."
-        fix = "Review new issues in SonarQube Cloud and resolve code smells or security hotspots."
+        cause = "Maven build and tests completed, but SonarCloud rejected the analysis at its Quality Gate."
+        fix = "Open the SonarCloud project Quality Gate details to identify the failed condition; the CI log reports only the gate status."
     return (
         f"### Automated Build-Failure Analysis\n\n"
         f"* **Root Cause:** {cause}\n"
