@@ -40,7 +40,8 @@ public class App {
     }
 
     public static void main(String[] args) throws IOException {
-        startServer(8080);
-        System.out.println("Server running on port 8080");
+        int port = Integer.parseInt(System.getenv().getOrDefault("PORT", "8080"));
+        startServer(port);
+        System.out.println("Server running on port " + port);
     }
 }

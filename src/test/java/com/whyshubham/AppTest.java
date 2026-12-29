@@ -40,10 +40,10 @@ class AppTest {
 
     @Test
     void startAndStopServerLifecycle() throws Exception {
-        App.main(new String[0]);
+        HttpServer server = App.startServer(0);
         try {
             HttpRequest request = HttpRequest.newBuilder(
-                    URI.create("http://localhost:8080/health"))
+                    URI.create("http://localhost:" + server.getAddress().getPort() + "/health"))
                     .GET()
                     .build();
             HttpResponse<String> response =
