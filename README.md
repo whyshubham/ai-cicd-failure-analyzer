@@ -3,4 +3,4 @@ CI/CD pipeline with automated Maven build, SonarQube quality gates, Docker packa
 
 The HTTP health endpoint listens on port `8080` by default. Set the `PORT` environment variable to use a different port.
 
-<!-- Documentation-only CI trigger validation. -->
+<!-- Documentation-only Jenkins trigger validation. -->
