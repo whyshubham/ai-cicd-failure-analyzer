@@ -8,9 +8,9 @@ from typing import Optional
 
 
 GEMINI_MODELS = (
+    "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
     "gemini-3.6-flash",
-    "gemini-3.5-flash-lite",
     "gemini-3-flash-preview",
 )
 
@@ -58,7 +58,7 @@ def analyze_with_gemini(snippet: str, api_key: str) -> Optional[str]:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with urllib.request.urlopen(req, timeout=60) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
             parts = body.get("candidates", [{}])[0].get("content", {}).get("parts", [])
             text = "".join(part.get("text", "") for part in parts).strip()

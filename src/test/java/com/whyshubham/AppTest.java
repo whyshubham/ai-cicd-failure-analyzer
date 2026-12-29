@@ -59,9 +59,4 @@ class AppTest {
     void stopServerIsSafeWhenServerIsNotRunning() {
         assertDoesNotThrow(App::stopServer);
     }
-
-    @Test
-    void geminiFailureAnalysisProof() {
-        assertEquals("GEMINI_FAILURE_PROOF_EXPECTED", "GEMINI_FAILURE_PROOF_ACTUAL");
-    }
 }
