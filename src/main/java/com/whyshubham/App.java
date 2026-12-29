@@ -32,6 +32,12 @@ public class App {
         return server;
     }
 
+    static HttpServer startApplication(int port) throws IOException {
+        HttpServer startedServer = startServer(port);
+        System.out.println("Server running on port " + port);
+        return startedServer;
+    }
+
     static void stopServer() {
         if (server != null) {
             server.stop(0);
@@ -41,7 +47,6 @@ public class App {
 
     public static void main(String[] args) throws IOException {
         int port = Integer.parseInt(System.getenv().getOrDefault("PORT", "8080"));
-        startServer(port);
-        System.out.println("Server running on port " + port);
+        startApplication(port);
     }
 }

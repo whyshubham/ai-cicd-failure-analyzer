@@ -40,7 +40,7 @@ class AppTest {
 
     @Test
     void startAndStopServerLifecycle() throws Exception {
-        HttpServer server = App.startServer(0);
+        HttpServer server = App.startApplication(0);
         try {
             HttpRequest request = HttpRequest.newBuilder(
                     URI.create("http://localhost:" + server.getAddress().getPort() + "/health"))
@@ -52,5 +52,10 @@ class AppTest {
         } finally {
             App.stopServer();
         }
+    }
+
+    @Test
+    void stopServerIsSafeWhenServerIsNotRunning() {
+        App.stopServer();
     }
 }
