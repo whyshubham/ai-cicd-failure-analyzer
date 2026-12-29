@@ -11,7 +11,7 @@ def extract_failure_lines(log_text: str) -> str:
         line
         for line in lines
         if re.search(
-            r"[ERROR]|FAILURE|Exception|AssertionFailedError|BUILD FAILURE",
+            r"\[ERROR\]|FAILURE|Exception|AssertionFailedError|BUILD FAILURE",
             line,
         )
     ]
@@ -52,7 +52,10 @@ def analyze_with_claude(snippet: str, api_key: str) -> str:
 def fallback_analysis(snippet: str) -> str:
     cause = "Maven build or unit test failure detected in CI logs."
     fix = "Inspect the failing test assertion or compiler error above and re-run `mvn -B test` locally."
-    if "AssertionFailedError" in snippet or "Tests run:" in snippet:
+    if "No plugin found for prefix 'sonar'" in snippet:
+        cause = "Maven could not resolve the SonarQube plugin prefix in the SonarQube Scan stage."
+        fix = "Declare `org.sonarsource.scanner.maven:sonar-maven-plugin` in `pom.xml` or invoke it by full coordinates in the Jenkinsfile."
+    elif "AssertionFailedError" in snippet or "Tests run:" in snippet:
         cause = "A JUnit test assertion failed during the `mvn test` stage."
         fix = "Check `src/test/java/com/whyshubham/AppTest.java` against expected service output."
     elif "COMPILATION ERROR" in snippet:
